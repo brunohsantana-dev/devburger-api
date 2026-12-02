@@ -8,6 +8,7 @@ import UserController from './app/controllers/UserController.js';
 import adminMiddleware from './app/middlewares/admin.js';
 import authMiddleware from './app/middlewares/auth.js'; // Importa o middleware de autenticação
 import multerConfig from './config/multer.cjs'; // Importa a configuração do multer
+import CreatePaymentIntentController from './app/controllers/stripe/CreatePaymentIntentController.js'
 
 const routes = new Router(); // Cria uma nova instância do Router
 
@@ -49,5 +50,7 @@ routes.get('/categories', CategoryController.index);
 routes.post('/orders', OrderController.store);
 routes.get('/orders', OrderController.index);
 routes.put('/orders/:id', adminMiddleware, OrderController.update);
+
+routes.post('/create-payment-intent', CreatePaymentIntentController.store)
 
 export default routes; // Exporta as rotas para serem usadas em outros arquivos
