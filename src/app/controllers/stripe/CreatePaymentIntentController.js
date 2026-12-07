@@ -79,9 +79,10 @@ class CreatePaymentIntentController {
       })
 
       // Envia o clientSecret para o frontend
-      return res.status(200).json({
-        clientSecret: paymentIntent.client_secret,
-      })
+     return res.status(200).json({
+  clientSecret: paymentIntent.client_secret,
+  dpmCheckerLink: `https://dashboard.stripe.com/settings/payment_methods/review?transaction_id=${paymentIntent.id}`,
+})
     } catch (error) {
       console.error('Erro ao criar PaymentIntent:', error)
 

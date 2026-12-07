@@ -20,6 +20,18 @@ class ProductController {
       return res.status(400).json({ error: 'An image is required' });
     }
     const { name, price, category_id, offer } = data;
+
+const existingProduct = await Product.findOne({
+  where: { name },
+})
+
+if (existingProduct) {
+  return res.status(409).json({
+    error: 'Já existe um produto cadastrado com esse nome',
+  })
+}
+
+
     if (!(await Category.findByPk(category_id))) {
       return res.status(400).json({ error: 'Category not found' });
     }

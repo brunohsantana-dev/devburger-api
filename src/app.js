@@ -30,6 +30,9 @@ app.use(routes); // Usa as rotas definidas no arquivo routes.js
 
 // Express 5 forwards rejected controller promises to this error handler.
 app.use((err, _req, res, _next) => {
+
+
+
   if (err.code === 'LIMIT_FILE_SIZE') {
     return res.status(413).json({ error: 'Image must be at most 5 MB' });
   }
