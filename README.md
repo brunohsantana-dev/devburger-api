@@ -1,134 +1,339 @@
 # DevBurger API
 
+**A REST API powering a full-stack restaurant ordering application.**
+
 [English](README.md) | [Português](README.pt-BR.md)
 
-**Building a burger app from the inside out.**
+DevBurger is a guided Full Stack project developed during my training at **DevClub**. This repository contains the backend, built with Node.js, Express, PostgreSQL, MongoDB, and Stripe.
 
-A good-looking menu is only part of the job. Behind it, there's a system handling users, products, images, and orders.
+It supports user authentication, product and category management, customer orders, administrative operations, and Stripe test-payment initialization.
 
-That's what I'm building here.
+The guided Full Stack implementation was completed in December 2026. This repository documents both the course implementation and additional work on validation, authorization, error handling, and automated backend tests.
 
-DevBurger is a Full Stack project I'm developing during the DevClub program. This repository contains the backend, built with Node.js, Express, PostgreSQL, and MongoDB.
+**Project status:** Guided implementation complete · Educational / portfolio project · Not production-ready
 
-**Current progress:** both backend course modules are complete. The Full Stack project is still in development. Next comes the React frontend.
+**Frontend:** [DevBurger Interface](https://github.com/brunohsantana-dev/devburger-interface)
 
-## What works so far
+## Features
 
-Users can register, sign in, browse products and categories, and place orders. Send `Authorization: Bearer <token>` to access protected routes. Public registration always creates a regular user, even if `admin: true` is supplied. There is no public route to grant administrative privileges.
+### Authentication and authorization
+- User registration and login with JWT
+- Password hashing with bcrypt
+- Customer and administrator access levels
+- Public registration always creates regular users
+- Administrative middleware for protected operations
+- Customer-specific order access
 
-Only administrators can create or update products and categories or change order status. Customers see their own orders; administrators see all orders. Order prices, names, and categories come from the server's catalog, and the customer identity comes from authentication. Empty orders, repeated product IDs, missing products, and quantities that are not positive integers are rejected.
+### Products and categories
+- Product creation and updates
+- Category creation and updates
+- Image uploads with Multer
+- Product-category relationships through Sequelize
+- Product offer flags
+- Server-side validation using Yup
+- Duplicate product-name check during creation
+- Validation of existing categories
 
-Categories group menu items. The `offer` flag marks a product as an offer; it does not calculate discounts. Product and category updates preserve the current image when no new file is sent and return a success message. New records require an image. Uploads accept declared JPEG, PNG, or WebP types up to 5 MB, with generated filenames. This checks the declared MIME type, not the file contents.
+### Orders
+- Order creation and storage in MongoDB
+- Product and customer information retrieved from authenticated server data
+- Product snapshots stored with each order
+- Validation of product IDs and quantities
+- Customer-specific order listing
+- Administrative order listing and status updates
 
-## Tech stack
+### Payments
+- Stripe PaymentIntent integration in test mode
+- Payment amounts calculated using product prices stored in PostgreSQL
+- Server-side validation of products and quantities
+- PaymentIntent client secret returned to the React frontend
+
+The payment integration is intended for learning and demonstration. Verified webhooks, payment-order reconciliation, and idempotent processing remain future improvements.
+
+## Tech Stack
 
 | Area | Technologies |
-| --- | --- |
-| Backend | Node.js 24+, Express 5 |
-| Users and catalog | PostgreSQL, Sequelize, Sequelize CLI |
-| Orders | MongoDB, Mongoose |
-| Validation & security | Yup, bcrypt, JWT (jsonwebtoken) |
-| File uploads | Multer, UUID |
-| Development tools | Docker for local databases, pnpm, Biome |
+|---|---|
+| Runtime | Node.js 24+ |
+| HTTP API | Express 5 |
+| Relational database | PostgreSQL |
+| ORM and migrations | Sequelize, Sequelize CLI |
+| Document database | MongoDB |
+| ODM | Mongoose |
+| Authentication | JWT, bcrypt |
+| Validation | Yup |
+| Uploads | Multer, UUID |
+| Payments | Stripe |
+| Development tools | pnpm, Biome, Docker |
 
-**Request flow:**
+## Architecture
 
-`Request → Route → Authentication/authorization → Controller → Model → Database`
+The API separates routing, authentication, business logic, and data persistence.
 
-PostgreSQL stores users, products, categories, and product-category links. MongoDB stores each order with a snapshot of its items and prices at checkout, customer identity, status, and timestamps. Later catalog changes do not rewrite an existing order. Payments are not implemented.
+```text
+HTTP Request
+    |
+Express Router
+    |
+Authentication / Authorization
+    |
+Controllers
+    |
+    +-- Sequelize ------ PostgreSQL
+    |                    Users, Products, Categories
+    |
+    +-- Mongoose ------- MongoDB
+    |                    Orders
+    |
+    +-- Stripe API ----- PaymentIntents
+```
 
-## Structure
+PostgreSQL manages relational information such as users, products, categories, and their associations.
+
+MongoDB stores orders as documents, preserving product details and prices at the moment an order is created.
+
+Stripe is used to initialize payments. The current order-creation endpoint does not independently verify that a PaymentIntent has succeeded.
+
+### Project Structure
 
 ```text
 src/
-  app/controllers/   # Registration, sessions, catalog and orders
-  app/middlewares/   # JWT authentication and admin authorization
-  app/models/        # Sequelize: User, Product and Category
-  app/schemas/       # Mongoose: Order
-  config/            # Database, uploads, static files (.cjs) and JWT
-  database/          # Connections and PostgreSQL migrations (.cjs)
-  app.js             # Express, CORS and JSON error responses
-  routes.js          # Public and protected API routes
-  server.js          # Startup on port 3001
-tests/               # Focused tests using Node's built-in runner
-uploads/             # Local images (contents ignored by Git)
+├── app/
+│   ├── controllers/
+│   │   ├── stripe/
+│   │   │   └── CreatePaymentIntentController.js
+│   │   ├── CategoryController.js
+│   │   ├── OrderController.js
+│   │   ├── ProductController.js
+│   │   ├── SessionController.js
+│   │   └── UserController.js
+│   ├── middlewares/
+│   │   ├── admin.js
+│   │   └── auth.js
+│   ├── models/
+│   │   ├── Category.js
+│   │   ├── Product.js
+│   │   └── User.js
+│   └── schemas/
+│       └── Order.js
+├── config/
+├── database/
+│   ├── migrations/
+│   └── index.js
+├── app.js
+├── routes.js
+└── server.js
+
+tests/
+└── checkpoint.test.js
+
+uploads/
+└── .gitkeep
 ```
 
-Routes direct requests to controllers, which validate input and use Sequelize or Mongoose to read and write data. Authentication identifies the user; the admin middleware restricts catalog changes and order status updates.
+## API Endpoints
 
-## API endpoints
+All endpoints below the authentication middleware require a JWT in the `Authorization` header.
 
-| Method | Route | Description |
-| --- | --- | --- |
-| POST | `/users` | Public: `name`, `email`, `password` (at least 6 characters); returns `id`, `name`, `email`, `admin: false` |
-| POST | `/sessions` | Public: email/password login; returns `message`, `id`, `name`, `email`, `admin`, and a JWT `token` valid for one day |
-| POST | `/products` | Admin: multipart/form-data with `name`, integer `price` ≥ 0, existing `category_id`, optional boolean `offer`, and image in `file` |
-| PUT | `/products/:id` | Admin: partial update of those fields; a new image is optional; 404 when the product is not found |
-| GET | `/products` | Authenticated: product array with image URL and category ID/name |
-| POST | `/categories` | Admin: `name` (at least 2 characters) and image in `file`; rejects duplicate names |
-| PUT | `/categories/:id` | Admin: name and/or image update; checks existence and duplicate names |
-| GET | `/categories` | Authenticated: category array with image URLs |
-| POST | `/orders` | Authenticated: creates an order from `products: [{ id, quantity }]`; returns the stored order with `_id` |
-| GET | `/orders` | Authenticated: own orders for customers, all orders for administrators |
-| PUT | `/orders/:id` | Admin: JSON `{ "status": "preparing" }`; requires a valid MongoDB ID and an existing order |
-| GET | `/product-file/:file` | Public: uploaded image |
-| GET | `/category-file/:file` | Public: uploaded image |
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| POST | `/users` | Public | Register a customer |
+| POST | `/sessions` | Public | Authenticate and return JWT |
+| GET | `/products` | Authenticated | List products |
+| POST | `/products` | Admin | Create product with image |
+| PUT | `/products/:id` | Admin | Update product |
+| GET | `/categories` | Authenticated | List categories |
+| POST | `/categories` | Admin | Create category |
+| PUT | `/categories/:id` | Admin | Update category |
+| GET | `/orders` | Authenticated | List own orders, or all orders for admins |
+| POST | `/orders` | Authenticated | Create an order |
+| PUT | `/orders/:id` | Admin | Update order status |
+| POST | `/create-payment-intent` | Authenticated | Initialize a Stripe payment |
+| GET | `/product-file/:file` | Public | Serve uploaded product image |
+| GET | `/category-file/:file` | Public | Serve uploaded category image |
 
-Creation returns 201, successful listings/updates return 200, invalid input returns 400, missing/invalid authentication returns 401, denied admin access returns 403, and missing update targets return 404. Oversized uploads return 413. Unexpected failures return a generic JSON error without internal database details. Validation errors may contain an `error` array; other errors contain an `error` string. The duplicate-email response uses `message`.
+### Example: Create an Order
 
-## Running locally
+```json
+{
+  "products": [
+    {
+      "id": 1,
+      "quantity": 2
+    }
+  ]
+}
+```
 
-Requirements: Node.js 24 or later, pnpm 12.18.0, PostgreSQL with a database/user already created, and MongoDB. The databases can run in Docker; this repository does not include a Compose file. Keep both services running while using the API.
+The API retrieves product information and prices from PostgreSQL rather than trusting customer-supplied prices.
 
-```sh
+### Example: Initialize a Payment
+
+`POST /create-payment-intent`
+
+```json
+{
+  "products": [
+    {
+      "id": 1,
+      "quantity": 2
+    }
+  ]
+}
+```
+
+The API validates the items, calculates the total in integer cents, and creates a Stripe PaymentIntent in BRL.
+
+The response includes a `clientSecret` for the frontend. It also currently includes a Stripe Dashboard review link.
+
+### Important Data Contracts
+
+- Product prices are stored as integer cents.
+- Product/category image uploads use multipart/form-data.
+- The order schema currently stores individual item prices as strings.
+- New orders start with the status `order made`.
+- Order status updates currently accept any nonempty string.
+- Duplicate-name validation runs during product creation, but database-level name uniqueness is not enforced.
+
+## Local Development
+
+### Requirements
+
+- Node.js 24+
+- pnpm
+- PostgreSQL
+- MongoDB
+- Stripe test account and credentials
+
+PostgreSQL and MongoDB can run locally or inside Docker containers. This repository does not currently provide a Docker Compose configuration.
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/brunohsantana-dev/devburger-api.git
+cd devburger-api
+```
+
+### 2. Install dependencies
+
+```bash
 pnpm install --frozen-lockfile
 ```
 
-Copy `.env.example` to `.env`. Fill in `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME`. Set `JWT_SECRET` to your own long, random secret. Configure `MONGO_URL` (default: `mongodb://localhost:27017/devburger`) and `FRONTEND_URL` (default: `http://localhost:5173`). Existing environment variables take priority. Environment loading uses native Node.js support in the application and Sequelize CLI. Never publish `.env`.
+### 3. Configure environment variables
 
-For a new PostgreSQL database, check the target and apply the migrations:
+Copy `.env.example` to `.env`.
 
-```sh
+```env
+DB_HOST=localhost
+DB_PORT=5432
+DB_USER=your_database_user
+DB_PASSWORD=your_database_password
+DB_NAME=devburger-db
+
+JWT_SECRET=replace_with_a_long_random_secret
+
+MONGO_URL=mongodb://localhost:27017/devburger
+FRONTEND_URL=http://localhost:5173
+
+STRIPE_SECRET_KEY=sk_test_your_stripe_test_secret
+```
+
+The existing `.env.example` does not yet include `STRIPE_SECRET_KEY`; add it to your local configuration before starting payment-related functionality.
+
+Never commit real credentials, access tokens, or `.env` files.
+
+### 4. Apply database migrations
+
+Make sure PostgreSQL is running and the configured database and user exist.
+
+```bash
 pnpm exec sequelize-cli db:migrate:status
 pnpm exec sequelize-cli db:migrate
 ```
 
-For an existing database, review migration status and back up its data before applying changes. The migration that removes the old product `category` column discards its text values; it does not transfer them to `category_id`. Review existing product-category links separately. MongoDB orders use a Mongoose schema and do not use these SQL migrations. The application uses ES Modules; `.cjs` files and `.sequelizerc` use CommonJS.
+For existing databases, review pending migrations and back up data before applying them. MongoDB orders do not use SQL migrations.
 
-```sh
-pnpm dev       # Development with automatic restart
-pnpm start     # Run without watch mode
-pnpm lint      # Static analysis
-pnpm check     # Analysis, formatting and import organization
-node --test    # Focused tests without a database connection
+### 5. Start the API
+
+```bash
+pnpm dev
 ```
 
-The API runs at `http://localhost:3001`. Keep `uploads/` available and writable and preserve its contents alongside database backups. Git ignores local images, dependencies, environment files, logs, and temporary files. Image URLs currently use `localhost:3001`. The server allows CORS for the single origin in `FRONTEND_URL`, including preflight requests and the Authorization header.
+The API runs at:
 
-## Trying the API
+`http://localhost:3001`
 
-1. Create a test user with `POST /users`, then sign in with `POST /sessions` using the same email and password.
-2. Copy the returned `token` into `Authorization: Bearer <token>`. List `/categories` and `/products` to obtain existing IDs.
-3. With an existing administrator account, create categories and products using multipart/form-data and the `file` field. Public registration cannot create an administrator.
-4. As a customer, send the following JSON to `POST /orders`, replacing `1` with a real product ID. Read `/orders` and check that only this customer's orders appear.
-5. As an administrator, list orders and update an order using `PUT /orders/<_id>` with `{ "status": "preparing" }`. Try catalog/status updates as a customer to check the 403 response.
+The frontend normally runs at:
 
-```json
-{ "products": [{ "id": 1, "quantity": 2 }] }
-```
+`http://localhost:5173`
 
-Product/category updates return `{ "message": "Product updated successfully" }` or `{ "message": "Category updated successfully" }`. Order updates return `{ "message": "status updated" }`; fetch the list again to obtain updated data. Product prices are integers; the existing order schema serializes each item's price as a string. Order status currently accepts a nonblank string, with `order made` as the initial value. The React frontend should account for these contracts.
+### Available Commands
 
-For safe testing, use a separate development database and fictional users. The checkpoint tests replace database operations and exercise registration privileges, admin login, partial updates, order validation/privacy, route protection, CORS, and JSON errors. The final review also checked connections, migration status, and GET listings against the local databases without changing their data. Real database writes and a complete checkout flow were not tested in that review. There is no build script. `pnpm lint` passes; `pnpm check` still reports pre-existing formatting/import issues in untouched files.
+| Command | Purpose |
+|---|---|
+| `pnpm dev` | Start API with automatic restart |
+| `pnpm start` | Start API without watch mode |
+| `pnpm lint` | Run Biome lint |
+| `pnpm check` | Run Biome checks |
+| `node --test` | Run backend checkpoint tests |
 
-## What's next?
+Administrator accounts must be provisioned separately in the development database. Public registration does not grant administrative privileges.
 
-The next course stage is the React frontend: connect login, the menu, and orders to this API.
+## Testing and Engineering
 
-Before broader use, review admin permission revocation while a one-day JWT remains valid, inspect actual image contents, clean up files left by rejected or replaced uploads, and add database integration coverage. Align order status values with the frontend. Database startup/readiness handling and non-local image URLs also remain future improvements.
+The repository includes automated checkpoint tests using Node.js's built-in test runner.
+
+The test suite exercises selected scenarios involving:
+
+- User registration and administrator privileges
+- Authentication behavior
+- Product and category updates
+- Product and order validation
+- Customer order isolation
+- Authorization middleware
+- HTTP error handling
+- CORS behavior
+- Invalid uploads and size limits
+
+These tests use mocked database operations and do not constitute complete integration testing with live PostgreSQL, MongoDB, or Stripe services.
+
+Additional full-flow verification is recommended before any real-world deployment.
+
+## Known Limitations
+
+This API was developed as part of a guided educational project and is not yet suitable for handling real customer payments without further engineering.
+
+Important improvements include:
+
+- Verified Stripe webhook processing
+- PaymentIntent-to-order association
+- Idempotency and duplicate-payment protection
+- Payment and order reconciliation
+- Delivery fee calculation and consistency
+- Database-level product-name uniqueness
+- More restrictive order-status transitions
+- Image-content validation and orphaned-file cleanup
+- Configurable public image URLs
+- Database readiness and startup handling
+- Expanded integration tests and automated CI
+
+JWT access permissions are currently derived from token claims, so changes to a user's administrative privileges may not take effect until the token expires.
+
+The upload filter checks declared MIME types, not the actual file contents.
+
+## Project Context and Next Steps
+
+DevBurger was completed as a guided Full Stack application during my DevClub training.
+
+The goal was to understand how a frontend, REST API, relational database, document database, and payment integration work together.
+
+My next step is to apply this knowledge to an independently developed version with its own visual identity, improved user experience, and selected architectural improvements.
+
+The original DevBurger remains an educational and portfolio case study. Future commercial adaptations will require additional validation and appropriate rights to reused source code and assets.
 
 ---
 
-Built by [Bruno Santana](https://github.com/brunohsantana-dev).
+**Developed by [Bruno Santana](https://github.com/brunohsantana-dev)**
 
-**Two backend modules down. Next comes React.**
+*Guided Full Stack project · DevClub · 2026*
