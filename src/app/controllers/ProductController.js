@@ -30,7 +30,7 @@ if (existingProduct) {
     error: 'Já existe um produto cadastrado com esse nome',
   })
 }
-
+  
 
     if (!(await Category.findByPk(category_id))) {
       return res.status(400).json({ error: 'Category not found' });
