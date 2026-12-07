@@ -1,134 +1,313 @@
 # DevBurger API
 
+**API REST para uma aplicação Full Stack de pedidos de hamburgueria.**
+
 [English](README.md) | [Português](README.pt-BR.md)
 
-**Um app de hamburgueria, começando pelo que ninguém vê.**
+O DevBurger é um projeto Full Stack guiado, desenvolvido durante minha formação na **DevClub**. Este repositório contém o backend da aplicação, construído com Node.js, Express, PostgreSQL, MongoDB e Stripe.
 
-Uma interface bonita é só parte do trabalho. Por trás do cardápio, existe um sistema cuidando de usuários, produtos, imagens e pedidos.
+A API oferece autenticação de usuários, gerenciamento de produtos e categorias, pedidos, operações administrativas e inicialização de pagamentos em ambiente de testes.
 
-É isso que estou construindo aqui.
+A implementação guiada foi concluída em dezembro de 2026. Além do conteúdo acompanhado nas aulas, trabalhei validações, autorização, tratamento de erros e testes automatizados.
 
-O DevBurger é um projeto Full Stack que estou desenvolvendo durante minha formação na DevClub. Este repositório reúne o backend da aplicação, utilizando Node.js, Express, PostgreSQL e MongoDB.
+**Status:** Projeto guiado concluído · Portfólio e aprendizado · Não preparado para produção
 
-**Progresso atual:** os dois módulos de backend do curso foram concluídos. O projeto Full Stack continua em desenvolvimento. A próxima etapa é o frontend com React.
+**Frontend:** [DevBurger Interface](https://github.com/brunohsantana-dev/devburger-interface)
 
-## O que já funciona
+## Funcionalidades
 
-Usuários podem se cadastrar, fazer login, consultar produtos e categorias e criar pedidos. Envie `Authorization: Bearer <token>` para acessar as rotas protegidas. O cadastro público sempre cria um usuário comum, mesmo que seja enviado `admin: true`. Não há rota pública para conceder privilégios administrativos.
+### Autenticação e autorização
+- Cadastro e login de usuários
+- Senhas protegidas com bcrypt
+- Autenticação JWT
+- Controle de acesso para clientes e administradores
+- Cadastro público sem concessão de privilégios administrativos
+- Consulta individual de pedidos por cliente
 
-Apenas administradores podem cadastrar ou atualizar produtos e categorias e alterar o status dos pedidos. Clientes consultam somente seus próprios pedidos; administradores consultam todos. Preços, nomes e categorias dos itens vêm do catálogo no servidor, e a identificação do cliente vem da autenticação. Pedidos vazios, IDs de produtos repetidos, produtos inexistentes e quantidades que não sejam inteiros positivos são rejeitados.
+### Produtos e categorias
+- Cadastro e atualização de produtos
+- Cadastro e atualização de categorias
+- Upload de imagens com Multer
+- Relacionamento entre produtos e categorias via Sequelize
+- Identificação de produtos em oferta
+- Validação de dados com Yup
+- Verificação de nomes duplicados no cadastro de produtos
 
-As categorias agrupam os itens do cardápio. O campo `offer` marca um produto como oferta; ele não calcula descontos. Atualizações de produtos e categorias preservam a imagem atual quando nenhum arquivo novo é enviado e retornam uma mensagem de sucesso. Novos cadastros exigem imagem. Os uploads aceitam tipos declarados JPEG, PNG ou WebP de até 5 MB, com nomes gerados pelo servidor. A validação confere o MIME declarado, não o conteúdo do arquivo.
+### Pedidos
+- Criação de pedidos no MongoDB
+- Consulta de produtos e preços diretamente no banco
+- Armazenamento dos dados dos produtos no momento do pedido
+- Validação de IDs e quantidades
+- Listagem de pedidos por cliente
+- Listagem geral e alteração de status para administradores
+
+### Pagamentos
+- Integração com Stripe PaymentIntents
+- Cálculo do valor dos produtos no servidor
+- Validação dos itens antes de iniciar o pagamento
+- Retorno do `clientSecret` ao frontend React
+
+A integração de pagamentos funciona como parte do projeto educacional, mas ainda requer webhooks, reconciliação e proteção contra duplicidade antes de uma utilização comercial.
 
 ## Tecnologias
 
 | Área | Tecnologias |
-| --- | --- |
+|---|---|
 | Backend | Node.js 24+, Express 5 |
-| Usuários e catálogo | PostgreSQL, Sequelize, Sequelize CLI |
-| Pedidos | MongoDB, Mongoose |
-| Validação e segurança | Yup, bcrypt, JWT (jsonwebtoken) |
-| Upload de arquivos | Multer, UUID |
-| Ferramentas | Docker para os bancos locais, pnpm, Biome |
+| Banco relacional | PostgreSQL, Sequelize |
+| Banco de documentos | MongoDB, Mongoose |
+| Autenticação | JWT, bcrypt |
+| Validação | Yup |
+| Uploads | Multer, UUID |
+| Pagamentos | Stripe |
+| Desenvolvimento | pnpm, Biome, Docker, Git |
 
-**Fluxo de uma requisição:**
+## Arquitetura
 
-`Requisição → Rota → Autenticação/autorização → Controller → Model → Banco`
+A aplicação separa rotas, autenticação, controllers, modelos e persistência.
 
-O PostgreSQL armazena usuários, produtos, categorias e os vínculos entre produtos e categorias. O MongoDB armazena cada pedido com uma cópia dos itens e preços no momento da compra, identificação do cliente, status e datas. Alterações posteriores no catálogo não reescrevem um pedido existente. Pagamentos não estão implementados.
+```text
+Requisição HTTP
+       |
+  Express Router
+       |
+Autenticação / Autorização
+       |
+   Controllers
+       |
+       +-- Sequelize ---- PostgreSQL
+       |                  Usuários, produtos, categorias
+       |
+       +-- Mongoose ----- MongoDB
+       |                  Pedidos
+       |
+       +-- Stripe API --- PaymentIntents
+```
 
-## Estrutura
+O PostgreSQL armazena os dados relacionais. O MongoDB registra cada pedido como um documento, preservando informações dos itens no momento da compra.
+
+O Stripe é utilizado para iniciar pagamentos em ambiente de testes. A criação do pedido ainda não exige confirmação independente do pagamento no servidor.
+
+## Estrutura do Projeto
 
 ```text
 src/
-  app/controllers/   # Cadastro, sessões, catálogo e pedidos
-  app/middlewares/   # Autenticação JWT e autorização administrativa
-  app/models/        # Sequelize: User, Product e Category
-  app/schemas/       # Mongoose: Order
-  config/            # Banco, uploads, arquivos estáticos (.cjs) e JWT
-  database/          # Conexões e migrations do PostgreSQL (.cjs)
-  app.js             # Express, CORS e respostas de erro em JSON
-  routes.js          # Rotas públicas e protegidas da API
-  server.js          # Inicialização na porta 3001
-tests/               # Testes pontuais com o runner nativo do Node
-uploads/             # Imagens locais (conteúdo ignorado pelo Git)
-```
+├── app/
+│   ├── controllers/
+│   │   ├── stripe/
+│   │   ├── CategoryController.js
+│   │   ├── OrderController.js
+│   │   ├── ProductController.js
+│   │   ├── SessionController.js
+│   │   └── UserController.js
+│   ├── middlewares/
+│   ├── models/
+│   └── schemas/
+├── config/
+├── database/
+│   ├── migrations/
+│   └── index.js
+├── app.js
+├── routes.js
+└── server.js
 
-As rotas encaminham as requisições aos controllers, que validam os dados e usam Sequelize ou Mongoose para consultar e gravar nos bancos. A autenticação identifica o usuário; o middleware administrativo restringe alterações no catálogo e no status dos pedidos.
+tests/
+└── checkpoint.test.js
+
+uploads/
+└── .gitkeep
+```
 
 ## Rotas da API
 
-| Método | Rota | Descrição |
-| --- | --- | --- |
-| POST | `/users` | Pública: `name`, `email`, `password` (mínimo de 6 caracteres); retorna `id`, `name`, `email`, `admin: false` |
-| POST | `/sessions` | Pública: login com e-mail/senha; retorna `message`, `id`, `name`, `email`, `admin` e JWT `token` válido por um dia |
-| POST | `/products` | Admin: multipart/form-data com `name`, `price` inteiro ≥ 0, `category_id` existente, booleano `offer` opcional e imagem em `file` |
-| PUT | `/products/:id` | Admin: atualização parcial desses campos; nova imagem opcional; 404 quando o produto não existe |
-| GET | `/products` | Autenticada: lista de produtos com URL da imagem e ID/nome da categoria |
-| POST | `/categories` | Admin: `name` (mínimo de 2 caracteres) e imagem em `file`; rejeita nomes duplicados |
-| PUT | `/categories/:id` | Admin: atualiza nome e/ou imagem; verifica existência e nomes duplicados |
-| GET | `/categories` | Autenticada: lista de categorias com URLs das imagens |
-| POST | `/orders` | Autenticada: cria pedido com `products: [{ id, quantity }]`; retorna o pedido salvo com `_id` |
-| GET | `/orders` | Autenticada: pedidos do próprio cliente ou todos os pedidos para administradores |
-| PUT | `/orders/:id` | Admin: JSON `{ "status": "preparing" }`; exige ID válido do MongoDB e pedido existente |
-| GET | `/product-file/:arquivo` | Pública: imagem enviada |
-| GET | `/category-file/:arquivo` | Pública: imagem enviada |
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| POST | `/users` | Público | Cadastro de cliente |
+| POST | `/sessions` | Público | Login e geração de JWT |
+| GET | `/products` | Autenticado | Listagem de produtos |
+| POST | `/products` | Admin | Cadastro de produto e imagem |
+| PUT | `/products/:id` | Admin | Atualização de produto |
+| GET | `/categories` | Autenticado | Listagem de categorias |
+| POST | `/categories` | Admin | Cadastro de categoria |
+| PUT | `/categories/:id` | Admin | Atualização de categoria |
+| GET | `/orders` | Autenticado | Consulta de pedidos conforme o usuário |
+| POST | `/orders` | Autenticado | Criação de pedido |
+| PUT | `/orders/:id` | Admin | Atualização do status |
+| POST | `/create-payment-intent` | Autenticado | Inicialização do pagamento Stripe |
+| GET | `/product-file/:file` | Público | Imagem de produto |
+| GET | `/category-file/:file` | Público | Imagem de categoria |
 
-Criações retornam 201, listagens/atualizações bem-sucedidas retornam 200, dados inválidos retornam 400, autenticação ausente/inválida retorna 401, acesso administrativo negado retorna 403 e alvos de atualização inexistentes retornam 404. Uploads acima do limite retornam 413. Falhas inesperadas retornam erro genérico em JSON, sem detalhes internos dos bancos. Erros de validação podem trazer um array em `error`; os demais trazem uma string em `error`. A resposta de e-mail duplicado usa `message`.
+### Exemplo de pedido
 
-## Rodando o projeto
+```json
+{
+  "products": [
+    {
+      "id": 1,
+      "quantity": 2
+    }
+  ]
+}
+```
 
-Pré-requisitos: Node.js 24 ou superior, pnpm 12.18.0, PostgreSQL com banco/usuário já criados e MongoDB. Os bancos podem rodar no Docker; este repositório não inclui arquivo Compose. Mantenha os dois serviços ativos durante o uso da API.
+A API consulta os dados e preços reais no PostgreSQL, evitando confiar em preços enviados pelo cliente.
 
-```sh
+### Exemplo de pagamento
+
+`POST /create-payment-intent`
+
+```json
+{
+  "products": [
+    {
+      "id": 1,
+      "quantity": 2
+    }
+  ]
+}
+```
+
+A API calcula o total em centavos, cria o PaymentIntent em reais brasileiros e retorna o `clientSecret` ao frontend.
+
+### Contratos importantes
+
+- Os preços dos produtos são armazenados em centavos inteiros.
+- Os uploads utilizam `multipart/form-data`.
+- O schema de pedidos armazena o preço de cada item como string.
+- O status inicial dos pedidos é `order made`.
+- Atualizações de status aceitam atualmente qualquer string não vazia.
+- A verificação de nomes duplicados ocorre no cadastro, mas ainda não existe uma restrição de unicidade correspondente no banco.
+
+## Executando Localmente
+
+### Pré-requisitos
+
+- Node.js 24+
+- pnpm
+- PostgreSQL
+- MongoDB
+- Credenciais de teste do Stripe
+
+### 1. Clonar o repositório
+
+```bash
+git clone https://github.com/brunohsantana-dev/devburger-api.git
+cd devburger-api
+```
+
+### 2. Instalar dependências
+
+```bash
 pnpm install --frozen-lockfile
 ```
 
-Copie `.env.example` para `.env`. Preencha `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` e `DB_NAME`. Defina `JWT_SECRET` com um segredo próprio, longo e aleatório. Configure `MONGO_URL` (padrão: `mongodb://localhost:27017/devburger`) e `FRONTEND_URL` (padrão: `http://localhost:5173`). Variáveis já definidas no ambiente têm prioridade. O carregamento usa o suporte nativo do Node.js na aplicação e no Sequelize CLI. Nunca publique o `.env`.
+### 3. Configurar o ambiente
 
-Para um banco PostgreSQL novo, confira o destino e aplique as migrations:
+Copie `.env.example` para `.env` e configure:
 
-```sh
+```env
+DB_HOST=localhost
+DB_PORT=5432
+DB_USER=your_database_user
+DB_PASSWORD=your_database_password
+DB_NAME=devburger-db
+
+JWT_SECRET=replace_with_a_long_random_secret
+
+MONGO_URL=mongodb://localhost:27017/devburger
+FRONTEND_URL=http://localhost:5173
+
+STRIPE_SECRET_KEY=sk_test_your_stripe_test_secret
+```
+
+A variável `STRIPE_SECRET_KEY` ainda não consta no `.env.example` publicado, mas é necessária para a integração de pagamentos.
+
+Nunca publique credenciais reais ou arquivos `.env`.
+
+### 4. Executar migrations
+
+Com o PostgreSQL ativo e o banco configurado:
+
+```bash
 pnpm exec sequelize-cli db:migrate:status
 pnpm exec sequelize-cli db:migrate
 ```
 
-Em um banco existente, confira o estado das migrations e faça backup antes de aplicar alterações. A migration que remove a antiga coluna `category` dos produtos descarta seus valores de texto; ela não os transfere para `category_id`. Revise os vínculos dos produtos existentes com as categorias separadamente. Os pedidos no MongoDB usam um schema Mongoose e não utilizam essas migrations SQL. A aplicação usa ES Modules; os arquivos `.cjs` e o `.sequelizerc` usam CommonJS.
+Em bancos existentes, revise as migrations pendentes e faça backup antes de aplicá-las.
 
-```sh
-pnpm dev       # Desenvolvimento com reinicialização automática
+### 5. Iniciar a API
+
+```bash
+pnpm dev
+```
+
+Endereço padrão da API: `http://localhost:3001`
+
+Frontend: `http://localhost:5173`
+
+### Comandos
+
+```bash
+pnpm dev       # Desenvolvimento
 pnpm start     # Execução sem watch
-pnpm lint      # Análise estática
-pnpm check     # Análise, formatação e organização de imports
-node --test    # Testes pontuais sem conexão com banco
+pnpm lint      # Lint com Biome
+pnpm check     # Verificações do Biome
+node --test    # Testes de checkpoint
 ```
 
-A API atende em `http://localhost:3001`. Mantenha `uploads/` disponível e com permissão de escrita e preserve seu conteúdo junto com os backups dos bancos. O Git ignora imagens locais, dependências, arquivos de ambiente, logs e arquivos temporários. As URLs de imagem usam `localhost:3001` nesta etapa. O servidor permite CORS para a única origem definida em `FRONTEND_URL`, incluindo preflight e o header Authorization.
+Contas administrativas devem ser configuradas separadamente no banco de desenvolvimento. O cadastro público cria somente usuários comuns.
 
-## Testando a API
+## Testes e Engenharia
 
-1. Crie um usuário de teste com `POST /users` e faça login em `POST /sessions` com o mesmo e-mail e senha.
-2. Copie o `token` retornado para `Authorization: Bearer <token>`. Consulte `/categories` e `/products` para obter IDs existentes.
-3. Com uma conta administrativa existente, cadastre categorias e produtos usando multipart/form-data e o campo `file`. O cadastro público não cria administradores.
-4. Como cliente, envie o JSON abaixo para `POST /orders`, substituindo `1` por um ID real de produto. Consulte `/orders` e confira que aparecem apenas os pedidos desse cliente.
-5. Como administrador, liste os pedidos e atualize um deles com `PUT /orders/<_id>` e `{ "status": "preparing" }`. Tente alterar catálogo/status como cliente para conferir a resposta 403.
+O repositório contém testes automatizados com o runner nativo do Node.js.
 
-```json
-{ "products": [{ "id": 1, "quantity": 2 }] }
-```
+Os cenários cobrem, entre outros:
 
-Atualizações de produtos/categorias retornam `{ "message": "Product updated successfully" }` ou `{ "message": "Category updated successfully" }`. Atualizações de pedidos retornam `{ "message": "status updated" }`; consulte a listagem novamente para obter os dados atualizados. Os preços dos produtos são inteiros; o schema existente dos pedidos serializa o preço de cada item como string. O status aceita uma string não vazia, com `order made` como valor inicial. O frontend React deve considerar esses contratos.
+- Privilégios de cadastro
+- Comportamento da autenticação
+- Atualização de produtos e categorias
+- Validação de pedidos
+- Isolamento dos pedidos por cliente
+- Proteção de rotas administrativas
+- Tratamento de erros HTTP
+- CORS
+- Limites e tipos de upload
 
-Para testar com segurança, use bancos de desenvolvimento separados e usuários fictícios. Os testes do checkpoint substituem as operações de banco e exercitam privilégios no cadastro, login administrativo, atualizações parciais, validação/privacidade de pedidos, proteção de rotas, CORS e erros JSON. A revisão final também conferiu conexões, estado das migrations e listagens GET nos bancos locais sem alterar seus dados. Escritas nos bancos reais e o fluxo completo de compra não foram testados nessa revisão. Não há script de build. `pnpm lint` passa; `pnpm check` ainda aponta problemas anteriores de formatação/imports em arquivos não alterados.
+Os testes utilizam mocks para diversas operações de banco. Não equivalem a uma suíte completa de integração com PostgreSQL, MongoDB e Stripe reais.
 
-## Próximos passos
+## Limitações Conhecidas
 
-A próxima etapa do curso é o frontend com React: conectar login, cardápio e pedidos a esta API.
+O DevBurger foi concluído dentro do escopo educacional, mas ainda não deve ser utilizado para processar pagamentos reais sem melhorias.
 
-Antes de ampliar o uso, revisar a revogação de privilégios enquanto um JWT de um dia continua válido, inspecionar o conteúdo real das imagens, limpar arquivos deixados por uploads rejeitados ou substituídos e adicionar cobertura de integração com os bancos. Alinhar os valores de status dos pedidos com o frontend. O tratamento de disponibilidade dos bancos na inicialização e URLs de imagem fora do ambiente local também ficam como melhorias futuras.
+Entre as evoluções previstas estão:
+
+- Webhooks verificados do Stripe
+- Associação entre PaymentIntent e pedido
+- Idempotência e proteção contra duplicidade
+- Reconciliação de pagamentos e pedidos
+- Consistência da taxa de entrega
+- Restrição de unicidade de produtos no banco
+- Regras de transição entre status
+- Validação do conteúdo real das imagens
+- Limpeza de uploads não utilizados
+- URLs configuráveis fora do ambiente local
+- Testes de integração e CI
+- Diagnóstico de performance e testes de carga
+
+As permissões administrativas são obtidas do JWT e podem permanecer válidas até a expiração do token, mesmo após mudanças posteriores de privilégio.
+
+## Continuidade do Projeto
+
+O DevBurger foi desenvolvido como projeto integrador guiado da formação Full Stack da DevClub.
+
+O objetivo foi consolidar conhecimentos de frontend, backend, bancos de dados, autenticação, integrações e comunicação entre diferentes camadas da aplicação.
+
+A próxima etapa é aplicar esse aprendizado em uma versão autoral, com identidade visual própria, melhorias de experiência e decisões técnicas independentes.
+
+O DevBurger original permanece como registro da formação e como case de portfólio. Qualquer futura adaptação comercial exigirá validações técnicas adicionais e respeito aos direitos de reutilização do código e dos recursos utilizados.
 
 ---
 
-Desenvolvido por [Bruno Santana](https://github.com/brunohsantana-dev).
+**Desenvolvido por [Bruno Santana](https://github.com/brunohsantana-dev)**
 
-**Dois módulos de backend concluídos. O próximo passo é React.**
+*Projeto Full Stack guiado · DevClub · 2026*
